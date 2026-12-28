@@ -1,98 +1,73 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useState } from "react";
+import { ScrollView, Text, Pressable, ActivityIndicator, StyleSheet } from "react-native";
+import { useAudioPlayer } from "expo-audio";
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+const API = "http://10.77.192.126:8000";
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
+export default function Home() {
+  const [scene, setScene] = useState("");
+  const [choices, setChoices] = useState<string[]>([]);
+  const [history, setHistory] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const player = useAudioPlayer();
+
+  async function next(choice: string) {
+    player.pause();
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch(`${API}/story`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ history, choice }),
+      });
+      if (!res.ok) throw new Error(`Server error ${res.status}`);
+      const data = await res.json();
+      setScene(data.scene);
+      setChoices(data.choices);
+      setHistory(`${history}\nTheerima: ${choice}\n${data.scene}`);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setLoading(false);
+    }
   }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
+
+  function listen() {
+    player.replace({ uri: `${API}/speak?text=${encodeURIComponent(scene)}` });
+    player.play();
   }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+    <ScrollView style={s.page} contentContainerStyle={s.content}>
+      <Text style={s.title}>FolkGenSL</Text>
+      <Text style={s.text}>{scene}</Text>
+      {scene ? (
+        <Pressable style={s.button} onPress={listen}>
+          <Text style={s.buttonText}>🔊 Ahanna</Text>
+        </Pressable>
+      ) : null}
+      {error ? <Text style={s.error}>{error}</Text> : null}
+      {loading ? (
+        <ActivityIndicator size="large" />
+      ) : (
+        (choices.length ? choices : ["Katha eka patan ganna"]).map((c) => (
+          <Pressable key={c} style={s.button} onPress={() => next(c)}>
+            <Text style={s.buttonText}>{c}</Text>
+          </Pressable>
+        ))
+      )}
+    </ScrollView>
   );
 }
 
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: "#fff8ee" },
+  content: { padding: 24, paddingTop: 64, paddingBottom: 120, gap: 16 },
+  title: { fontSize: 28, fontWeight: "bold", color: "#7a2e0e" },
+  text: { fontSize: 18, lineHeight: 30, color: "#222" },
+  error: { color: "red" },
+  button: { backgroundColor: "#7a2e0e", padding: 16, borderRadius: 12 },
+  buttonText: { color: "#fff", fontSize: 16 },
 });
