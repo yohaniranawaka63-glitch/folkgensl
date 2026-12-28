@@ -1,16 +1,35 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ScrollView, Text, Pressable, ActivityIndicator, StyleSheet } from "react-native";
 import { useAudioPlayer } from "expo-audio";
 
 const API = "http://10.77.192.126:8000";
 
+type Story = { id: string; title: string };
+
 export default function Home() {
+  const [stories, setStories] = useState<Story[]>([]);
+  const [storyId, setStoryId] = useState("");
   const [scene, setScene] = useState("");
   const [choices, setChoices] = useState<string[]>([]);
   const [history, setHistory] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const player = useAudioPlayer();
+
+  async function loadStories() {
+    setError("");
+    try {
+      const res = await fetch(`${API}/stories`);
+      if (!res.ok) throw new Error(`Server error ${res.status}`);
+      setStories(await res.json());
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  useEffect(() => {
+    loadStories();
+  }, []);
 
   async function next(choice: string) {
     player.pause();
@@ -20,7 +39,7 @@ export default function Home() {
       const res = await fetch(`${API}/story`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ history, choice }),
+        body: JSON.stringify({ story_id: storyId, history, choice }),
       });
       if (!res.ok) throw new Error(`Server error ${res.status}`);
       const data = await res.json();
@@ -39,24 +58,46 @@ export default function Home() {
     player.play();
   }
 
+  function back() {
+    player.pause();
+    setStoryId("");
+    setScene("");
+    setChoices([]);
+    setHistory("");
+    setError("");
+    loadStories();
+  }
+
+  const button = (key: string, label: string, onPress: () => void) => (
+    <Pressable key={key} style={s.button} onPress={onPress}>
+      <Text style={s.buttonText}>{label}</Text>
+    </Pressable>
+  );
+
   return (
     <ScrollView style={s.page} contentContainerStyle={s.content}>
       <Text style={s.title}>FolkGenSL</Text>
-      <Text style={s.text}>{scene}</Text>
-      {scene ? (
-        <Pressable style={s.button} onPress={listen}>
-          <Text style={s.buttonText}>🔊 Ahanna</Text>
-        </Pressable>
-      ) : null}
       {error ? <Text style={s.error}>{error}</Text> : null}
-      {loading ? (
-        <ActivityIndicator size="large" />
+
+      {!storyId ? (
+        <>
+          <Text style={s.text}>කතාවක් තෝරන්න</Text>
+          {stories.map((st) => button(st.id, st.title, () => setStoryId(st.id)))}
+          {button("reload", "↻ ආයෙ load කරන්න", loadStories)}
+        </>
       ) : (
-        (choices.length ? choices : ["Katha eka patan ganna"]).map((c) => (
-          <Pressable key={c} style={s.button} onPress={() => next(c)}>
-            <Text style={s.buttonText}>{c}</Text>
-          </Pressable>
-        ))
+        <>
+          {loading ? null : button("back", "← ආපසු", back)}
+          <Text style={s.text}>{scene}</Text>
+          {scene ? button("listen", "🔊 අහන්න", listen) : null}
+          {loading ? (
+            <ActivityIndicator size="large" />
+          ) : (
+            (choices.length ? choices : ["කතාව පටන් ගන්න"]).map((c) =>
+              button(c, c, () => next(c))
+            )
+          )}
+        </>
       )}
     </ScrollView>
   );
